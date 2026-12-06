@@ -1,0 +1,4 @@
+<section><h1>New game</h1>
+<form method="post" action="{% url 'designer:game_create' %}">{% csrf_token %}
+  {{ form.as_p }}<button type="submit">Create game</button>
+</form></section>

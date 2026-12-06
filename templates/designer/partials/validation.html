@@ -1,0 +1,6 @@
+<section class="panel" aria-label="Validation results">
+  <h2>Validation · {{ game.name }}</h2>
+  {% if problems %}<ul class="errorlist">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  {% else %}<p>No problems found.</p>{% endif %}
+  <a href="{% url 'designer:editor' game.slug %}">Back to editor</a>
+</section>

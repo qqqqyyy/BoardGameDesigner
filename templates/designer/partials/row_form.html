@@ -1,0 +1,8 @@
+<article id="{{ row_id }}" class="panel">
+  <h2>Edit {{ obj }}</h2>
+  <form method="post" action="{{ item_url }}" hx-post="{{ item_url }}" hx-target="#{{ row_id }}" hx-swap="outerHTML">
+    {% csrf_token %}{{ form.as_p }}<button type="submit">Save</button>
+    <a href="{% url 'designer:editor' game.slug %}?tab={{ tab }}"
+       hx-get="{% url 'designer:editor' game.slug %}?tab={{ tab }}" hx-target="#editor" hx-swap="outerHTML">Cancel</a>
+  </form>
+</article>

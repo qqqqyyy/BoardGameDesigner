@@ -1,0 +1,18 @@
+<section id="board-{{ board.pk }}" class="board-panel">
+  <h2>{{ board.name }} · {{ board.get_layout_display }}</h2>
+  <p>Click a cell to add or remove a space. Edit labels and attributes in the space list below.
+     Graph boards use the links list for adjacency.</p>
+  {% if notice %}<p role="alert">{{ notice }}</p>{% endif %}
+  {% if cells %}<div class="board-scroll"><div class="board-grid" style="grid-template-columns: repeat({{ board.width }}, 3rem)">
+  {% for cell in cells %}
+    <form method="post" action="{% url 'designer:toggle_space' game.slug board.pk %}"
+          hx-post="{% url 'designer:toggle_space' game.slug board.pk %}" hx-target="#board-{{ board.pk }}" hx-swap="outerHTML">
+      {% csrf_token %}<input type="hidden" name="x" value="{{ cell.x }}"><input type="hidden" name="y" value="{{ cell.y }}">
+      <button class="cell {% if cell.space %}occupied{% endif %}" aria-pressed="{% if cell.space %}true{% else %}false{% endif %}"
+              aria-label="{% if cell.space %}Remove{% else %}Add{% endif %} space at {{ cell.x }}, {{ cell.y }}"
+              title="{% if cell.space %}{{ cell.space.label|default:cell.space.key }}{% else %}Empty cell{% endif %}">{{ cell.x }},{{ cell.y }}</button>
+    </form>
+  {% endfor %}</div></div>{% else %}<p>Large board: use the space list to edit coordinates.</p>{% endif %}
+  {% include "designer/partials/collection.html" with section_id=spaces.section_id kind=spaces.kind rows=spaces.rows form=spaces.form url=spaces.url %}
+  {% include "designer/partials/collection.html" with section_id=links.section_id kind=links.kind rows=links.rows form=links.form url=links.url %}
+</section>

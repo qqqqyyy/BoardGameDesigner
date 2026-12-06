@@ -1,0 +1,12 @@
+<article id="{{ row_id }}" class="panel">
+  <div class="toolbar"><h3>{{ obj }}</h3>
+    <a href="{{ item_url }}" hx-get="{{ item_url }}" hx-target="#{{ row_id }}" hx-swap="outerHTML">Edit</a>
+  </div>
+  <dl>{% for label, value in details %}<dt>{{ label|capfirst }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+  <form class="inline" method="post" action="{{ item_url }}" hx-post="{{ item_url }}" hx-target="#{{ row_id }}" hx-swap="outerHTML">
+    {% csrf_token %}
+    {% if kind == 'phases' %}<button name="operation" value="up" aria-label="Move {{ obj }} up">Up</button>
+    <button name="operation" value="down" aria-label="Move {{ obj }} down">Down</button>{% endif %}
+    <button class="danger" name="operation" value="delete" hx-confirm="Delete {{ obj }} and its dependent items?">Delete</button>
+  </form>
+</article>

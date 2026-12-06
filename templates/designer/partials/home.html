@@ -1,8 +1,9 @@
 <section id="game-list" aria-labelledby="games-heading">
   <h1 id="games-heading">Your games</h1>
-  <p class="intro">A workspace for designing board games and play-testing your rules.</p>
-  <div class="empty-state">
-    <h2>No games yet</h2>
-    <p>Your game designs will appear here.</p>
-  </div>
-</section>
+  <p class="intro">Design your components, build a board, and define the rules.</p>
+  <a class="button" href="{% url 'designer:game_create' %}">New game</a>
+  {% for game in games %}
+  <article class="panel"><h2><a href="{% url 'designer:editor' game.slug %}">{{ game.name }}</a></h2>
+    <p>{{ game.description }}</p><span>{{ game.min_players }}–{{ game.max_players }} players</span></article>
+  {% empty %}<div class="empty-state"><h2>No games yet</h2><p>Create your first game to start designing.</p></div>{% endfor %}
+</section>

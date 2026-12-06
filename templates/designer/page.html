@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{% if game %}{{ game.name }} · {% endif %}Board Game Designer{% endblock %}
+{% block content %}
+{% if partial != 'designer/partials/editor.html' %}<div id="editor">{% endif %}
+{% include partial %}
+{% if partial != 'designer/partials/editor.html' %}</div>{% endif %}
+{% endblock %}
+

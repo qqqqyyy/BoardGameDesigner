@@ -1,0 +1,12 @@
+<section id="{{ section_id }}" class="collection" aria-label="{{ kind|title }}">
+  <h2>{{ kind|title }}</h2>
+  {% for row in rows %}
+    {% include "designer/partials/row.html" with obj=row.obj row_id=row.row_id item_url=row.item_url details=row.details kind=row.kind %}
+  {% empty %}<p>No {{ kind }} yet.</p>{% endfor %}
+  <details class="panel" {% if form.errors %}open{% endif %}>
+    <summary>Add {{ kind }}</summary>
+    <form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ section_id }}" hx-swap="outerHTML">
+      {% csrf_token %}{{ form.as_p }}<button type="submit">Add</button>
+    </form>
+  </details>
+</section>

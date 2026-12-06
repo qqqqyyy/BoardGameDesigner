@@ -1,40 +1,81 @@
-# Frontend handoff: m1-scaffold
+﻿# Frontend handoff: m2-design-model
 
 ## Built
 
-- Added the read-only home view, namespaced route, shared base template, and
-  reusable home partial displaying "No games yet".
-- Added navigation, responsive minimal CSS, keyboard focus styles, and a skip link.
-- Added the exact SPEC section 8 body CSRF header and a deferred local HTMX script.
-- Vendored HTMX **2.0.11** from
-  `https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js`, with `htmx.LICENSE` alongside.
-  Download succeeded through the project virtualenv's urllib after PowerShell's
-  downloader failed. No placeholder or CDN fallback is used.
-- Added three view tests and `docs/learn/frontend/m1-scaffold.md`.
+- Game list/create and nine editor tabs: Overview, Attributes, Cards, Decks,
+  Boards, Pieces, Actions, Phases, Setup & win.
+- Explicit ModelForms for every design model. Card, Piece and Space forms use
+  typed `attr_<schema-key>` fields and the backend attribute helper.
+- Inline add/edit/delete lists; nested deck entries and board spaces/links.
+- CSS-grid board cells POST to toggle spaces; bounds are checked server-side.
+- Phase action checkboxes and up/down ordering, including tied initial orders.
+- Validate results from `services.validate_game`; JSON setup, win conditions,
+  action parameters and effects can be authored through forms.
+- Full-page fallback for fragment routes, local HTMX, CSRF, scoped relationships,
+  and service-only persistence. No changes outside frontend-owned paths.
+- Review fixes: overview forms validate a detached instance, keeping navigation
+  and POST targets bound to the persisted game on failure while retaining bound
+  input. HTMX slug changes return HTTP 200 with HX-Redirect; ordinary submissions
+  still return HTTP 302. Incompatible stored boolean attributes open as unset
+  with repair guidance, allowing card, piece and space values to be corrected.
+- Reserved-route review fix: `GameForm.clean_slug()` rejects `new` on both
+  creation and editing with a slug field error. Failed edits preserve the saved
+  slug and navigation targets; no service write or redirect occurs.
 
-## Public integration points
+## Public URLs and helpers
 
-- `designer.views.home(request)` and URL name `designer:home`: GET/HEAD `/`.
-- Normal requests render `templates/designer/home.html`, extending `base.html`.
-- Requests with `HX-Request` render `templates/designer/partials/home.html` only;
-  its root is `#game-list`. Responses vary on `HX-Request` for cache correctness.
-- Base template exposes `title` and `content` blocks. Main content is
-  `#main-content`; shared assets are `css/app.css` and `vendor/htmx.min.js`.
-- POST to `/` returns 405. No game/session writes or domain imports were added.
+All URL names use the `designer:` namespace:
+
+- `home`: `/`; `game_create`: `/games/new/`.
+- `editor`: `/games/<slug>/?tab=<key>`; keys are overview, attributes, cards,
+  decks, boards, pieces, actions, phases, setup. Overview/setup accept POST.
+- `validate`: GET `/games/<slug>/validate/`.
+- `items`: GET/POST `/games/<slug>/items/<kind>/`.
+- `item`: GET/POST `/games/<slug>/items/<kind>/<pk>/`.
+  GET renders the row form; POST saves, or uses `operation=delete`.
+  Phases also accept `operation=up` and `operation=down`.
+- `toggle_space`: POST `/games/<slug>/boards/<pk>/toggle/`, fields `x`, `y`.
+
+Item kinds: attributes, cards, decks, entries, boards, spaces, links, pieces,
+actions, phases. Entries require `?parent=<deck-pk>`; spaces/links require
+`?parent=<board-pk>`. Parents and objects must belong to the URL game.
+
+`designer.forms` exports GameForm, SetupForm, AttributeForm, CardForm, DeckForm,
+DeckEntryForm, BoardForm, SpaceForm, SpaceLinkForm, PieceForm, ActionForm,
+PhaseForm. Pass a server-parented instance and `game=game` for child forms.
+`save_form(form)` in views is the service adapter. No frontend migrations needed.
+
+HTMX requests receive fragments and `Vary: HX-Request`. Successful parent/space
+changes, deletes, and reorders can retarget `#editor` with HX-Retarget. Inline
+validation failures remain HTTP 200 so errors swap into the existing UI.
+Successful HTMX overview slug changes return HTTP 200 with `HX-Redirect` pointing
+to the new editor URL and no `Location` header. Public function/URL signatures
+are unchanged by the review fixes.
 
 ## Verification
 
-Using `.venv/Scripts/python.exe`:
+Using `.venv/Scripts/python.exe`: full pytest suite **79 passed**;
+`ruff check .` clean. Includes a complete small-design HTTP authoring test and
+full/HX tests for every tab, dynamic attribute creation/editing, nested records,
+phase ordering, validation results, cross-game rejection and CSRF enforcement.
+Review regressions cover duplicate, invalid and empty slugs, rendered form/tab
+targets, correction/resubmission without changing another game, both redirect
+contracts, and text-to-boolean repair for cards/pieces/spaces in full/HX flows.
+Reserved-slug regressions cover normal and HTMX creation rejection without a
+database row, editing rejection with the original slug/name and form/tab targets
+preserved, and successful correction/resubmission. Re-ran the full pytest suite
+and `ruff check .` after this fix; both passed.
 
-- `-m pytest -q`: **4 passed**, including three frontend tests.
-- `-m ruff check .`: **all checks passed**.
-- `manage.py check`: **no issues**, including no static-directory warning.
-- `manage.py makemigrations --check --dry-run`: **no changes detected**.
+## Known gaps / limits
 
-## Known gaps
-
-- None for the frontend scaffold scope. Real game data, the New game link/form,
-  and other editor/session routes are deferred to later milestones.
-- Browser interaction was not manually tested; the automated client verifies
-  rendering and asset discovery, not JavaScript execution.
+- Playtest/session UI is deliberately outside this milestone.
+- Setup, effects, action parameters and win conditions use JSON textareas;
+  their deeper semantic validation remains the backend's future engine work.
+- Grid previews above 2,500 cells use the coordinate-based space list instead
+  of rendering an unbounded grid. Hex/graph boards use coordinate grids for
+  placement; graph adjacency is authored through SpaceLink forms.
+- A cell without required schema defaults cannot be created by a bare toggle;
+  the error points to the space form for entering those attributes.
+- No authentication/ownership policy is added (none specified in this milestone).
+- Verification uses Django's test client; no interactive browser smoke test run.
 - No backend changes requested.

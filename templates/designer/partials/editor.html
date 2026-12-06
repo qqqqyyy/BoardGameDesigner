@@ -1,0 +1,27 @@
+<section id="editor">
+  <div class="toolbar"><h1>{{ game.name }}</h1>
+    <a class="button" href="{% url 'designer:validate' game.slug %}"
+       hx-get="{% url 'designer:validate' game.slug %}" hx-target="#validation" hx-swap="innerHTML">Validate game</a></div>
+  <nav class="tabs" aria-label="Design sections">
+  {% for key, label in tabs %}<a href="{% url 'designer:editor' game.slug %}?tab={{ key }}"
+      hx-get="{% url 'designer:editor' game.slug %}?tab={{ key }}" hx-target="#editor" hx-swap="outerHTML"
+      hx-push-url="true" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div id="validation" aria-live="polite"></div>
+  {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+  {% if form %}
+  <form class="panel" method="post" action="{% url 'designer:editor' game.slug %}?tab={{ tab }}"
+        hx-post="{% url 'designer:editor' game.slug %}?tab={{ tab }}" hx-target="#editor" hx-swap="outerHTML">
+    {% csrf_token %}{{ form.as_p }}<button type="submit">Save {{ tab }}</button>
+  </form>
+  {% else %}
+    {% include "designer/partials/collection.html" with section_id=section.section_id kind=section.kind rows=section.rows form=section.form url=section.url parent=section.parent %}
+    {% for child in children %}
+      <h2>Cards in {{ child.parent.name }}</h2>
+      {% include "designer/partials/collection.html" with section_id=child.section_id kind=child.kind rows=child.rows form=child.form url=child.url parent=child.parent %}
+    {% endfor %}
+    {% for item in boards %}
+      {% include "designer/partials/board.html" with board=item.board cells=item.cells spaces=item.spaces links=item.links notice=item.notice %}
+    {% endfor %}
+  {% endif %}
+</section>
