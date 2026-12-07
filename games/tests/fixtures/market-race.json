@@ -1,0 +1,171 @@
+{
+  "format": "boardgame-designer/1",
+  "name": "Market Race",
+  "slug": "market-race",
+  "description": "Draw, play Trade cards for gold, and buy victory points. First to 10 VP wins.",
+  "min_players": 2,
+  "max_players": 4,
+  "setup": {
+    "hand_size": 2,
+    "draw_deck": "main",
+    "counters": {
+      "gold": 0,
+      "vp": 0
+    }
+  },
+  "win_conditions": [
+    {
+      "type": "counter_at_least",
+      "counter": "vp",
+      "value": 10
+    }
+  ],
+  "attributes": [
+    {
+      "applies_to": "card",
+      "key": "class",
+      "label": "Class",
+      "type": "text",
+      "choices": [],
+      "default": "trade",
+      "required": false
+    },
+    {
+      "applies_to": "card",
+      "key": "cost",
+      "label": "Cost",
+      "type": "int",
+      "choices": [],
+      "default": 0,
+      "required": false
+    }
+  ],
+  "cards": [
+    {
+      "name": "Trade",
+      "text": "Gain 2 gold.",
+      "attributes": {
+        "class": "trade",
+        "cost": 0
+      },
+      "effects": [
+        {
+          "type": "gain",
+          "counter": "gold",
+          "amount": 2
+        }
+      ]
+    }
+  ],
+  "decks": [
+    {
+      "key": "main",
+      "name": "Shared draw deck",
+      "scope": "shared",
+      "role": "draw",
+      "cards": [
+        {
+          "card": "Trade",
+          "count": 80
+        }
+      ]
+    },
+    {
+      "key": "discard",
+      "name": "Discard",
+      "scope": "shared",
+      "role": "discard",
+      "cards": []
+    }
+  ],
+  "boards": [],
+  "pieces": [],
+  "actions": [
+    {
+      "key": "draw",
+      "label": "Draw a card",
+      "kind": "draw",
+      "params": {
+        "deck": "main",
+        "count": 1
+      },
+      "effects": []
+    },
+    {
+      "key": "play",
+      "label": "Play",
+      "kind": "play_card",
+      "params": {},
+      "effects": []
+    },
+    {
+      "key": "work",
+      "label": "Work: gain 1 gold",
+      "kind": "custom",
+      "params": {},
+      "effects": [
+        {
+          "type": "gain",
+          "counter": "gold",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "key": "buy",
+      "label": "Buy 1 VP (2 gold)",
+      "kind": "custom",
+      "params": {
+        "cost": {
+          "gold": 2
+        }
+      },
+      "effects": [
+        {
+          "type": "gain",
+          "counter": "vp",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "key": "pass",
+      "label": "Pass",
+      "kind": "pass",
+      "params": {},
+      "effects": []
+    }
+  ],
+  "phases": [
+    {
+      "order": 0,
+      "name": "Draw",
+      "end_condition": "after_actions",
+      "max_actions": 1,
+      "allowed_actions": [
+        "draw"
+      ]
+    },
+    {
+      "order": 1,
+      "name": "Main",
+      "end_condition": "on_pass",
+      "max_actions": null,
+      "allowed_actions": [
+        "play",
+        "work",
+        "buy",
+        "pass"
+      ]
+    },
+    {
+      "order": 2,
+      "name": "End",
+      "end_condition": "on_pass",
+      "max_actions": null,
+      "allowed_actions": [
+        "pass"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<section id="game-export">
+  <h1>Cannot export {{ game.name }}</h1>
+  <div role="alert"><p>Correct these design problems before exporting:</p>
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  <a href="{% url 'designer:editor' game.slug %}">Back to design</a>
+</section>

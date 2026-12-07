@@ -14,4 +14,12 @@ class SessionNotFound(ValueError):
     """The requested play-test session does not exist."""
 
 
-__all__ = ["IllegalAction", "InvalidGame", "SessionNotFound", "StaleSession"]
+__all__ = ["GameFileError", "IllegalAction", "InvalidGame", "SessionNotFound", "StaleSession"]
+
+
+class GameFileError(ValueError):
+    """All file problems, suitable for an HTML list or a command-line error."""
+
+    def __init__(self, problems):
+        self.problems = list(problems)
+        super().__init__("\n".join(self.problems))

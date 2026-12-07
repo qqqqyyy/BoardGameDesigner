@@ -1,4 +1,5 @@
 """Explicit ModelForms validate input; only domain services persist their instances."""
+import json
 from typing import ClassVar
 
 from django import forms
@@ -6,6 +7,28 @@ from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 
 from games import models
 from games.attributes import validate_attributes
+
+
+class GameImportForm(forms.Form):
+    """Validate the upload envelope; domain services validate and save the design.
+
+    A plain Form fits a file command better than a ModelForm: one upload creates
+    many related models, and request.FILES supplies the multipart file separately.
+    """
+
+    file = forms.FileField(
+        label="Game JSON file", widget=forms.ClearableFileInput(attrs={"accept": ".json"}))
+    replace = forms.BooleanField(
+        required=False, label="Replace existing game",
+        help_text="Replace the game with the same slug, including deleting its play-test sessions.")
+
+    def clean_file(self):
+        """Convert bytes to JSON before handing an HTTP-independent value to services."""
+        upload = self.cleaned_data["file"]
+        try:
+            return json.loads(upload.read().decode("utf-8-sig"))
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+            raise ValidationError("Upload a valid UTF-8 JSON game file.") from exc
 
 
 class PlaytestForm(forms.Form):
@@ -129,11 +152,11 @@ class AttributeValuesForm(DesignForm):
 
 class GameForm(DesignForm):
     def clean_slug(self):
-        """Reject the literal create route before ModelForm can save an unreachable game."""
+        """Reserve static routes before ModelForm can save an unreachable game."""
         slug = self.cleaned_data["slug"]
-        if slug == "new":
+        if slug in {"new", "import"}:
             raise ValidationError(
-                "This slug is reserved for creating games. Choose another slug.",
+                "This slug is reserved for creating or importing games. Choose another slug.",
                 code="reserved",
             )
         return slug

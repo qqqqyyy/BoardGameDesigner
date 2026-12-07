@@ -26,6 +26,7 @@
     {% endfor %}
   {% endif %}
   {% if tab == "overview" %}
+    <a class="button" href="{% url 'designer:game_export' game.slug %}">Export</a>
     <a class="button danger" href="{% url 'designer:game_delete' game.slug %}">Delete game</a>
   {% endif %}
 </section>

@@ -11,6 +11,7 @@ from . import models
 from .engine import Action, GameState, apply_action, legal_actions, new_game
 from .engine.validation import validate_ruleset
 from .exceptions import InvalidGame, SessionNotFound, StaleSession
+from .gamefile import export_game, import_game  # noqa: F401 -- public service API
 
 DESIGN_MODELS = (
     models.GameDefinition, models.AttributeDefinition, models.CardTemplate,

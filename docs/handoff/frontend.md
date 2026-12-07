@@ -1,5 +1,42 @@
 ﻿# Frontend handoff: m2-design-model
 
+## m5-game-files update
+
+Built Import navigation on the game list, Export links next to Delete on the
+list and Overview, multipart upload with a replacement checkbox, complete
+escaped domain problem lists, and downloadable JSON. Invalid export drafts show
+problems and a link back to the editor. GameForm reserves `new` and `import`.
+All import writes use `games.services.import_game`.
+
+Public routes and adapters:
+
+- `designer:game_import`, `/games/import/`: GET form, POST fields `file` and
+  optional `replace`; `designer.views.game_import(request)` and
+  `designer.forms.GameImportForm`. Service errors render in
+  `designer/partials/import.html`; malformed JSON/encoding uses field errors.
+  Success returns 302 to the new editor, or 200 with `HX-Redirect` for HTMX.
+- `designer:game_export`, `/games/<slug>/export/`: GET/HEAD attachment named
+  `<slug>.json`, content type `application/json`, from
+  `designer.views.game_export(request, slug)`. Domain failures render
+  `designer/partials/export_errors.html`. Missing games return 404.
+- Import/error pages return full pages or partials with `Vary: HX-Request`.
+  Download links use normal navigation. Upload supports normal and HTMX
+  multipart submission with CSRF. No frontend migrations are needed.
+
+Verification: project virtualenv full suite **261 passed**, including **97
+frontend tests**; `ruff check .` clean after sorting an import block;
+`manage.py check` clean; `makemigrations --check --dry-run`: no changes.
+Tests cover fixture import, download headers, full/HX paths, export/delete/import
+equality, conflict/replacement and failed replacement, invalid uploads creating
+nothing, escaped problem lists, reserved slugs, navigation, methods, missing
+uploads/slugs, and enforced CSRF. Learning note:
+`docs/learn/frontend/m5-game-files.md`.
+
+Known gaps: no interactive browser smoke test was run. Users must reselect the
+file after an invalid upload (normal browser behavior). Development database
+was not modified. No backend changes requested. Only frontend-owned paths were
+edited; earlier milestone notes below remain historical context.
+
 ## m4-delete-game update
 
 Built Delete links on the game list and Overview tab, a confirmation displaying

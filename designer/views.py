@@ -5,14 +5,20 @@ from copy import deepcopy
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.http import Http404, HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from games import models, services
-from games.exceptions import IllegalAction, InvalidGame, SessionNotFound, StaleSession
+from games.exceptions import (
+    GameFileError,
+    IllegalAction,
+    InvalidGame,
+    SessionNotFound,
+    StaleSession,
+)
 
 from . import forms
 
@@ -68,6 +74,50 @@ def game_create(request):
     if request.method == "POST" and save_form(form):
         return redirect("designer:editor", slug=form.instance.slug)
     return respond(request, "create", {"form": form})
+
+
+@require_http_methods(["GET", "POST"])
+def game_import(request):
+    """Bind multipart uploads and delegate all writes to the atomic import service.
+
+    Failed forms render with HTTP 200 so HTMX swaps in the error list. Successful
+    HTMX requests use HX-Redirect because browsers consume ordinary 302 headers.
+    """
+    form = forms.GameImportForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None)
+    problems = []
+    if request.method == "POST" and form.is_valid():
+        try:
+            game = services.import_game(form.cleaned_data["file"],
+                                        replace=form.cleaned_data["replace"])
+        except GameFileError as exc:
+            problems = exc.problems
+        else:
+            url = reverse("designer:editor", args=[game.slug])
+            if request.headers.get("HX-Request"):
+                response = HttpResponse(headers={"HX-Redirect": url})
+                patch_vary_headers(response, ["HX-Request"])
+                return response
+            return redirect(url)
+    return respond(request, "import", {"form": form, "problems": problems})
+
+
+@require_safe
+def game_export(request, slug):
+    """Use an attachment response so the browser downloads JSON instead of swapping it.
+
+    Export links deliberately use ordinary navigation, even on HTMX fragments.
+    Invalid drafts get an escaped problem list through the normal page adapter.
+    """
+    game = get_object_or_404(models.GameDefinition, slug=slug)
+    try:
+        data = services.export_game(game)
+    except GameFileError as exc:
+        return respond(request, "export_errors", {"game": game, "problems": exc.problems})
+    return JsonResponse(data, json_dumps_params={"indent": 2}, headers={
+        "Content-Disposition": f'attachment; filename="{game.slug}.json"',
+    })
 
 
 @require_http_methods(["GET", "POST"])

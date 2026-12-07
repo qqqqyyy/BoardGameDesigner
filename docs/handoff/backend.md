@@ -1,3 +1,88 @@
+# Backend handoff: m5-game-files
+
+## Review fixes
+
+- Semantic validation now checks every card/action input row, including
+  duplicates, while reference lookup still uses name/key maps. Tests cover
+  invalid effects in either duplicate position and invalid action cost, filter,
+  boolean and draw parameters alongside duplicate errors.
+- `import_game` converts recursion failures during copying/validation into
+  `GameFileError` with a readable nesting problem before any database writes.
+  A parsed document with an extra value 600 arrays deep is covered directly
+  and through normal/HTMX multipart uploads. Failed replacement preserves the
+  original design and play-test session.
+- Public service signatures and URLs are unchanged. The pure engine validator
+  now accepts optional `card_definitions` and `action_definitions` iterables
+  for validation before duplicate rows are collapsed.
+- Regression tests live in backend-owned `games/tests/test_gamefile.py`;
+  no frontend changes were needed. No outstanding gaps for these two issues.
+
+## Built
+
+- `games/gamefile.py`: explicit versioned JSON export and validation-first,
+  atomic import. All structural, field, attribute, reference and semantic
+  problems accumulate before any writes. Errors include field/list context.
+- `games.exceptions.GameFileError`: `.problems` is a list of strings;
+  `str(error)` joins them with newlines.
+- Commands: `manage.py import_game <path> [--replace]` and
+  `manage.py export_game <slug> [-o <file>]`. Export stdout contains only JSON.
+  Read/write/encoding/JSON/domain failures become Django `CommandError`.
+- `games/tests/fixtures/market-race.json`, generated from `seed_example` in an
+  isolated in-memory database. Its export matches the seeded design exactly.
+- Tests for all required fields, malformed documents, schema/effect/reference
+  validation, duplicates, CLI errors, conflict/replacement, rollback including
+  sessions, and export/delete/import/export equality with changed database IDs.
+- Learning note: `docs/learn/backend/m5-game-files.md`.
+
+## Public contract and frontend integration
+
+Import `export_game(game) -> dict` and
+`import_game(data, *, replace=False) -> GameDefinition` from `games.services`.
+Catch `GameFileError` from `games.exceptions` and render `.problems` as a list.
+The service accepts an already parsed JSON object and has no HTTP/file IO.
+The importer also safely rejects non-object JSON roots. Callers handle JSON
+parse errors themselves. No backend URLs or model migrations were added.
+
+Frontend work requested: implement the SPEC export download and import upload
+routes, mapping the replace checkbox to `replace=True`. Reserve both `new`
+and `import` in the editor's slug form (currently only `new` is reserved).
+The importer rejects both because they collide with static application routes.
+
+File references are card names, deck/action keys, piece-template names, and
+`<board-name>:<space-key>` effect destinations. Export translates existing
+engine IDs to these portable references; import translates back after creating
+parents. Board and piece names, like card names, must be unique to make these
+references unambiguous. The engine API and its stored reference conventions
+are unchanged. The special effect values `self` and `chosen` are preserved.
+
+Export excludes owner, IDs, timestamps, and sessions; import leaves owner null.
+Unknown fields are ignored rather than mass-assigned. A valid incomplete draft
+can round-trip; playability remains `validate_game`'s responsibility. Export
+rejects invalid or ambiguous designs with `GameFileError` rather than producing
+a file that cannot be imported. Explicitly absent attribute values stay absent
+on disk even when the schema supplies a runtime default.
+
+A slug conflict is an error unless replacement is requested. Replacement
+cascades the old design and all its play-tests inside the same transaction as
+creation, so a failed replacement restores everything. JSON key order does
+not affect dict equality; exported array ordering follows saved creation order,
+including many-to-many actions ordered by their action IDs.
+
+## Verification and known gaps
+
+Project virtualenv after review fixes: **269 tests passed**; `ruff check .` clean;
+`manage.py check` clean; `makemigrations --check --dry-run`: no changes.
+Tests execute both management commands, including fixture import, file/stdout
+export, deletion and reimport. Development database was not modified.
+No files outside backend ownership were changed.
+
+Frontend HTTP routes and browser acceptance remain frontend/reviewer work.
+The file-format spec does not spell out qualified effect locations; the named
+convention above extends its no-database-IDs rule consistently. Existing invalid
+editor drafts must be corrected before export. No new migrations are required.
+
+---
+
 # Backend handoff: m4-delete-game
 
 ## m4-delete-game update

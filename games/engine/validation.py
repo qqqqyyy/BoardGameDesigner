@@ -3,7 +3,17 @@ from .effects import REGISTRY
 from .rules import spaces
 
 
-def validate_ruleset(r):
+def validate_ruleset(r, *, card_definitions=None, action_definitions=None):
+    """Check every supplied definition while resolving references through the ruleset.
+
+    File imports supply uncollapsed rows so duplicate identifiers cannot hide
+    semantic errors. Compiled rulesets use their ordinary mapping values.
+    """
+    if card_definitions is None:
+        card_definitions = r["cards"].values()
+    if action_definitions is None:
+        action_definitions = r["actions"].values()
+    action_definitions = list(action_definitions)
     problems = []
 
     def integer(value, minimum=None):
@@ -35,12 +45,12 @@ def validate_ruleset(r):
             return "Place requires an existing template and qualified space."
         return None
 
-    for definition in [*r["cards"].values(), *r["actions"].values()]:
+    for definition in [*card_definitions, *action_definitions]:
         for e in definition["effects"]:
             problem = effect_problem(e)
             if problem:
                 problems.append(f"{definition.get('name', definition.get('label'))}: {problem}")
-    for action in r["actions"].values():
+    for action in action_definitions:
         p = action["params"]
         cost = p.get("cost", {})
         if not isinstance(cost, dict) or any(not integer(v, 0) for v in cost.values()):

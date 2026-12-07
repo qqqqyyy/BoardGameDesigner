@@ -1,0 +1,16 @@
+<section id="game-import" aria-labelledby="import-heading">
+  <h1 id="import-heading">Import game</h1>
+  <p>Upload an exported JSON design. Play-test sessions are not included in game files.</p>
+  {% if problems %}
+  <div role="alert"><h2>The game could not be imported</h2>
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" action="{% url 'designer:game_import' %}"
+        hx-post="{% url 'designer:game_import' %}" hx-encoding="multipart/form-data"
+        hx-target="#game-import" hx-swap="outerHTML">
+    {% csrf_token %}{{ form.as_p }}
+    <button type="submit">Import game</button>
+  </form>
+  <a href="{% url 'designer:home' %}">Back to games</a>
+</section>
