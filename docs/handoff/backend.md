@@ -1,4 +1,44 @@
-# Backend handoff: m3-engine
+# Backend handoff: m4-delete-game
+
+## m4-delete-game update
+
+Built the complete game deletion service and read-only count preview in
+`games/services.py`. Changed `GameSession.definition` from PROTECT to CASCADE;
+apply migration `0003_alter_gamesession_definition` with `manage.py migrate`.
+All other owned foreign keys already cascade. User accounts remain intact.
+
+Frontend contract (import from `games.services`):
+
+- `game_deletion_counts(game) -> dict`: read-only preview for the confirmation GET.
+- `delete_game(game) -> dict`: atomic deletion of the design and all active or
+  finished sessions, seats and events. Returns actual deleted row counts.
+- Both dictionaries always contain these integer keys, including zeros:
+  `games`, `attributes`, `cards`, `decks`, `deck_entries`, `boards`, `spaces`,
+  `space_links`, `pieces`, `actions`, `phases`, `allowed_actions`, `sessions`,
+  `seats`, `events`. `allowed_actions` counts M2M associations; `deck_entries`
+  counts entry rows, not the sum of their physical card quantities.
+- Unsaved games raise `games.exceptions.InvalidGame`. A stale instance whose
+  row is already deleted returns all zeros. Preview counts are a snapshot;
+  deletion recollects current relationships and reports actual deletions.
+
+Frontend integration requested: GET `/games/<slug>/delete/` should render the
+preview; only a confirmed CSRF-protected POST should call `delete_game`, then
+redirect to `/` with a success message. Add the game-list link. No HTTP routes
+were changed by backend; that work belongs to the frontend engineer.
+
+Verification: full suite **126 passed**; `.venv/Scripts/python.exe -m ruff check .`
+clean; `manage.py check` clean; `makemigrations --check --dry-run` reports no
+changes. Tests cover every owned model, active and finished sessions, exact
+deduplicated counts, read-only preview, empty/stale/unsaved games, and unchanged
+second-game rows and user accounts. Learning note:
+`docs/learn/backend/m4-delete-game.md`.
+
+Known gaps: frontend GET/POST behavior and browser acceptance require frontend
+integration. Development database was not migrated. The preview uses Django's
+deletion Collector API; keep these regression tests when upgrading Django.
+No files outside backend ownership were changed.
+
+## Previous milestone: m3-engine
 
 ## Built
 

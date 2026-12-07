@@ -236,7 +236,7 @@ class PhaseDefinition(DesignModel):
 
 class GameSession(DesignModel):
     """Frozen JSON rules isolate a play-test from subsequent editor changes."""
-    definition = models.ForeignKey(GameDefinition, on_delete=models.PROTECT,
+    definition = models.ForeignKey(GameDefinition, on_delete=models.CASCADE,
                                    related_name="sessions")
     ruleset = models.JSONField()
     state = models.JSONField()

@@ -4,7 +4,8 @@ import secrets
 from copy import deepcopy
 
 from django.core.exceptions import ValidationError
-from django.db import OperationalError, transaction
+from django.db import OperationalError, router, transaction
+from django.db.models.deletion import Collector
 
 from . import models
 from .engine import Action, GameState, apply_action, legal_actions, new_game
@@ -16,6 +17,76 @@ DESIGN_MODELS = (
     models.DeckDefinition, models.DeckEntry, models.BoardDefinition, models.Space,
     models.SpaceLink, models.PieceTemplate, models.ActionDefinition, models.PhaseDefinition,
 )
+
+# Stable UI keys also include Django's automatically created M2M join model.
+GAME_DELETION_MODELS = {
+    "games": models.GameDefinition,
+    "attributes": models.AttributeDefinition,
+    "cards": models.CardTemplate,
+    "decks": models.DeckDefinition,
+    "deck_entries": models.DeckEntry,
+    "boards": models.BoardDefinition,
+    "spaces": models.Space,
+    "space_links": models.SpaceLink,
+    "pieces": models.PieceTemplate,
+    "actions": models.ActionDefinition,
+    "phases": models.PhaseDefinition,
+    "allowed_actions": models.PhaseDefinition.allowed_actions.through,
+    "sessions": models.GameSession,
+    "seats": models.Seat,
+    "events": models.GameEvent,
+}
+
+
+def _game_deletion_collector(game):
+    """Use Django's cascade graph for previews, including optimized bulk deletes.
+
+    Collecting is read-only: Collector.delete() is the separate write operation.
+    Querying the root afresh avoids counting an already-deleted model instance.
+    """
+    if not isinstance(game, models.GameDefinition) or game.pk is None:
+        raise InvalidGame("Provide a saved game to delete.")
+    using = router.db_for_write(models.GameDefinition, instance=game)
+    collector = Collector(using=using)
+    collector.collect(models.GameDefinition.objects.using(using).filter(pk=game.pk))
+    return collector
+
+
+def game_deletion_counts(game: models.GameDefinition) -> dict:
+    """Return row counts without writing, for a deletion confirmation page.
+
+    Every key is present, including zeros. Deck entries count rows, not physical
+    card copies. The preview is current data, not a reservation: a later delete
+    recollects the graph so its returned counts describe what was actually removed.
+    """
+    collector = _game_deletion_collector(game)
+    rows_by_model = {model._meta.label: {row.pk for row in rows}
+                     for model, rows in collector.data.items()}
+    # A join row can be reached from both parents. Django deletes it once, so
+    # deduplicate primary keys across fast-delete querysets for the preview too.
+    for queryset in collector.fast_deletes:
+        label = queryset.model._meta.label
+        rows_by_model.setdefault(label, set()).update(queryset.values_list("pk", flat=True))
+    return _deletion_counts({label: len(rows) for label, rows in rows_by_model.items()})
+
+
+def _deletion_counts(counts):
+    return {key: counts.get(model._meta.label, 0)
+            for key, model in GAME_DELETION_MODELS.items()}
+
+
+def delete_game(game: models.GameDefinition) -> dict:
+    """Atomically cascade a game, its design and all active/finished play-tests.
+
+    Django's deletion result reports actual deleted rows per model, so concurrent
+    edits since the confirmation preview do not produce stale reported counts.
+    User accounts are referenced parents, not owned children, and remain intact.
+    """
+    using = router.db_for_write(models.GameDefinition, instance=game)
+    with transaction.atomic(using=using):
+        collector = _game_deletion_collector(game)
+        _, counts = collector.delete()
+    return _deletion_counts(counts)
 
 
 @transaction.atomic

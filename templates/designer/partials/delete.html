@@ -1,0 +1,14 @@
+<section id="game-delete" aria-labelledby="delete-heading">
+  <h1 id="delete-heading">Delete {{ game.name }}?</h1>
+  <p>This permanently deletes the game design and all its play-test sessions. This cannot be undone.</p>
+  <div class="panel">
+    <h2>What will be deleted</h2>
+    <dl>{% for label, count in deletion_rows %}<dt>{{ label }}</dt><dd>{{ count }}</dd>{% endfor %}</dl>
+    <p>Counts reflect the current design. Deck entries count rows, not individual card copies.</p>
+  </div>
+  <form method="post" action="{% url 'designer:game_delete' game.slug %}">
+    {% csrf_token %}
+    <button class="danger" type="submit">Delete permanently</button>
+    <a href="{% url 'designer:editor' game.slug %}">Cancel</a>
+  </form>
+</section>

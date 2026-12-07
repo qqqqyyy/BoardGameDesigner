@@ -2,6 +2,7 @@
 import json
 from copy import deepcopy
 
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
@@ -67,6 +68,38 @@ def game_create(request):
     if request.method == "POST" and save_form(form):
         return redirect("designer:editor", slug=form.instance.slug)
     return respond(request, "create", {"form": form})
+
+
+@require_http_methods(["GET", "POST"])
+def game_delete(request, slug):
+    """Preview on GET; delegate deletion only after a CSRF-protected POST.
+
+    Django messages survive the redirect, and POST/redirect/GET prevents a
+    refresh from repeating the mutation. HTMX needs HX-Redirect on a 200 because
+    browsers follow 302 responses before HTMX can inspect their headers.
+    """
+    game = get_object_or_404(models.GameDefinition, slug=slug)
+    if request.method == "POST":
+        name = game.name
+        services.delete_game(game)
+        messages.success(request, f'Game "{name}" and its play-test sessions were deleted.')
+        if request.headers.get("HX-Request"):
+            response = HttpResponse(headers={"HX-Redirect": reverse("designer:home")})
+            patch_vary_headers(response, ["HX-Request"])
+            return response
+        return redirect("designer:home")
+    counts = services.game_deletion_counts(game)
+    labels = {
+        "games": "Games", "attributes": "Attributes", "cards": "Cards",
+        "decks": "Decks", "deck_entries": "Deck entries", "boards": "Boards",
+        "spaces": "Spaces", "space_links": "Space links", "pieces": "Piece templates",
+        "actions": "Actions", "phases": "Phases", "allowed_actions": "Phase/action links",
+        "sessions": "Play-test sessions", "seats": "Seats", "events": "Session events",
+    }
+    return respond(request, "delete", {
+        "game": game, "counts": counts,
+        "deletion_rows": [(labels[key], count) for key, count in counts.items()],
+    })
 
 
 def collection(game, kind, parent_id=None):

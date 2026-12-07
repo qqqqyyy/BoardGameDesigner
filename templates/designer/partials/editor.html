@@ -25,4 +25,7 @@
       {% include "designer/partials/board.html" with board=item.board cells=item.cells spaces=item.spaces links=item.links notice=item.notice %}
     {% endfor %}
   {% endif %}
+  {% if tab == "overview" %}
+    <a class="button danger" href="{% url 'designer:game_delete' game.slug %}">Delete game</a>
+  {% endif %}
 </section>

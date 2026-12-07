@@ -172,6 +172,16 @@ submit_action(session_id: int, action: dict, expected_version: int) -> GameSessi
     # IllegalAction if the engine refuses. Appends a GameEvent and bumps version.
 session_view(session, seat_index: int | None = None) -> dict
     # template-ready dict: board grid, pieces, counters, own hand, other hands as counts, recent log
+delete_game(game: GameDefinition) -> dict
+    # Deletes the game and everything that belongs to it, including its play-test sessions
+    # (GameSession/Seat/GameEvent). Returns counts per model, e.g. {"cards": 12, "sessions": 2}.
+export_game(game: GameDefinition) -> dict
+    # The whole design as a dict in the game file format (§11). Play-test sessions are not included.
+import_game(data: dict, *, replace: bool = False) -> GameDefinition
+    # Creates a game from a §11 dict inside transaction.atomic. It validates everything first and
+    # raises GameFileError (with a list of human-readable problems) instead of partially importing.
+    # If the slug already exists: raise GameFileError, or with replace=True delete the old game first.
+    # export_game → import_game must round-trip: the re-exported dict equals the original.
 ```
 
 Service functions raise domain exceptions (defined in `games/exceptions.py`),
@@ -188,6 +198,9 @@ never `Http404` or anything HTTP-related.
 | `/games/<slug>/playtest/` | Form for seat names, which starts a session |
 | `/sessions/<id>/` | Play table: board, counters, hand, legal-action buttons, event log |
 | `/sessions/<id>/act/` | POST (HTMX) → returns the re-rendered `#table` partial |
+| `/games/<slug>/delete/` |	GET: confirmation page that shows what will be deleted (counts from a dry-run summary). POST: deletes, then redirects to / with a success message
+| `/games/<slug>/export/` |	Downloads <slug>.json (the §11 format)
+| `/games/import/` |	Upload a .json file. Shows GameFileError problems as a list, or redirects to the new game's editor. A "replace existing game" checkbox maps to replace=True
 
 HTMX conventions:
 - `<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>` in `base.html`.
@@ -209,3 +222,52 @@ The human owner is learning Django with this project, so:
 A milestone ships only when all of these hold:
 1. `manage.py check`, `makemigrations --check --dry-run`, `pytest` and `ruff check .` all pass. The orchestrator runs them.
 2. The reviewer finds no `blocker` or `major` issues. In particular, it checks contract violations (designer writing models directly for game or session state), engine purity (no `django` import under `games/engine/`), missing tests, broken HTMX flows, security (CSRF, `|safe` on user input, mass-assignment in forms) and that the milestone's acceptance criteria are met.
+
+## 11. Game file format
+A whole game design as one JSON document. It is used for import/export, backups, and by the
+game analyst agent. Cards, actions and decks are referenced by their `key`/`name` within the file,
+never by database ids.
+```json
+{
+  "format": "boardgame-designer/1",
+  "name": "Market Race",
+  "slug": "market-race",
+  "description": "…",
+  "min_players": 2,
+  "max_players": 4,
+  "setup": {"hand_size": 5, "draw_deck": "main", "counters": {"gold": 3, "vp": 0}},
+  "win_conditions": [{"type": "counter_at_least", "counter": "vp", "value": 10}],
+  "attributes": [
+    {"applies_to": "card", "key": "class", "label": "Class", "type": "choice",
+     "choices": ["trade", "build"], "default": "trade", "required": true}
+  ],
+  "cards": [
+    {"name": "Merchant", "text": "Gain 2 gold.", "attributes": {"class": "trade"},
+     "effects": [{"type": "gain", "counter": "gold", "amount": 2}]}
+  ],
+  "decks": [
+    {"key": "main", "name": "Market deck", "scope": "shared", "role": "draw",
+     "cards": [{"card": "Merchant", "count": 6}]}
+  ],
+  "boards": [
+    {"name": "Town", "layout": "grid", "width": 4, "height": 4,
+     "spaces": [{"key": "a1", "label": "Square", "x": 0, "y": 0, "attributes": {}}],
+     "links": [["a1", "a2"]]}
+  ],
+  "pieces": [{"name": "Wagon", "attributes": {}, "owner_kind": "player", "count_per_player": 1}],
+  "actions": [
+    {"key": "play", "label": "Play a card", "kind": "play_card", "params": {}, "effects": []},
+    {"key": "pass", "label": "Pass", "kind": "pass", "params": {}, "effects": []}
+  ],
+  "phases": [
+    {"order": 1, "name": "Main", "allowed_actions": ["play", "pass"],
+     "end_condition": "on_pass", "max_actions": null}
+  ]
+}
+```
+Rules:
+Every key in the example is required (use [] / {} / null when empty), except "description".
+Card names are unique within a game, because decks refer to cards by name.
+Values must satisfy the same validation as the editor: attribute types and choices, effect types
+from §6, and actions in phases must exist. import_game reports every problem it finds, not just the first.
+`games/tests/fixtures/market-race.json` is the reference example, and a test imports it.

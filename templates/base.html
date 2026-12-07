@@ -17,6 +17,7 @@
     </nav>
   </header>
   <main id="main-content" class="container" tabindex="-1">
+    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
     {% block content %}{% endblock %}
   </main>
 </body>

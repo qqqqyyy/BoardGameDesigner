@@ -1,6 +1,35 @@
 ﻿# Frontend handoff: m2-design-model
 
-## Built
+## m4-delete-game update
+
+Built Delete links on the game list and Overview tab, a confirmation displaying
+all 15 backend count categories (including zeros), a red Delete permanently
+POST button, and a Cancel link to the editor. The base template now displays
+Django messages. All deletion writes use `games.services.delete_game`; GET
+reads only `games.services.game_deletion_counts`.
+
+Public route: `designer:game_delete`, `/games/<slug>/delete/`, handled by
+`designer.views.game_delete(request, slug)`. GET returns a full confirmation or
+`designer/partials/delete.html` for HX-Request. POST returns HTTP 302 to `/`, or
+HTTP 200 with `HX-Redirect: /` for HTMX, with a success message for the destination
+page. Unknown slugs return 404; unsupported methods return 405. The normal form
+includes a CSRF token. Existing URLs and helpers retain their signatures.
+
+Verification using `.venv/Scripts/python.exe`: full suite **137 passed**;
+`ruff check .` clean; `manage.py check` clean; `makemigrations --check --dry-run`
+reports no changes. Eleven new frontend tests cover rendered counts, read-only
+GET, deletion of active/finished sessions and events, preservation of another
+complete game, full/HX responses, navigation, missing slugs, messages, escaping,
+allowed methods, and enforced CSRF. Learning note:
+`docs/learn/frontend/m4-delete-game.md`.
+
+Known gaps / integration: no interactive browser smoke test was run. Apply
+backend migration `0003_alter_gamesession_definition` before browser acceptance;
+the development database was not changed. Counts are a snapshot, not a lock on
+future edits. No backend changes requested. All retained changes are within
+frontend ownership. Earlier milestone notes below remain historical context.
+
+## Built (m2-design-model)
 
 - Game list/create and nine editor tabs: Overview, Attributes, Cards, Decks,
   Boards, Pieces, Actions, Phases, Setup & win.

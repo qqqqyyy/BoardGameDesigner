@@ -4,6 +4,7 @@
   <a class="button" href="{% url 'designer:game_create' %}">New game</a>
   {% for game in games %}
   <article class="panel"><h2><a href="{% url 'designer:editor' game.slug %}">{{ game.name }}</a></h2>
-    <p>{{ game.description }}</p><span>{{ game.min_players }}–{{ game.max_players }} players</span></article>
+    <p>{{ game.description }}</p><span>{{ game.min_players }}–{{ game.max_players }} players</span>
+    <a class="button danger" href="{% url 'designer:game_delete' game.slug %}" aria-label="Delete {{ game.name }}">Delete</a></article>
   {% empty %}<div class="empty-state"><h2>No games yet</h2><p>Create your first game to start designing.</p></div>{% endfor %}
-</section>
+</section>

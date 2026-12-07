@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("games/new/", views.game_create, name="game_create"),
     path("games/<slug:slug>/", views.editor, name="editor"),
+    path("games/<slug:slug>/delete/", views.game_delete, name="game_delete"),
     path("games/<slug:slug>/validate/", views.validate, name="validate"),
     path("games/<slug:slug>/playtest/", views.playtest, name="playtest"),
     path("sessions/<int:pk>/", views.session_table, name="session"),

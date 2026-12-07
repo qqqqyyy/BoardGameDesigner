@@ -35,7 +35,8 @@ h2 { font-size: 1.25rem; margin-top: 0; }
 .tabs [aria-current] { background: #dcefe2; border-radius: .3rem; font-weight: bold; }
 button, .button { display: inline-block; cursor: pointer; background: #216444; color: white; border: 1px solid #216444; border-radius: .3rem; padding: .5rem .8rem; font: inherit; text-decoration: none; }
 .button:hover, button:hover { background: #123c28; color: white; }
-button.danger { background: white; color: #962e2e; border-color: #962e2e; }
+button.danger, .button.danger { background: #962e2e; color: white; border-color: #962e2e; }
+button.danger:hover, .button.danger:hover { background: #702222; border-color: #702222; }
 label { display: block; font-weight: 600; }
 input:not([type=checkbox]):not([type=hidden]), select, textarea { display: block; width: min(100%, 42rem); padding: .5rem; border: 1px solid #86988b; border-radius: .25rem; font: inherit; }
 textarea { min-height: 5rem; }
