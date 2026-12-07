@@ -1,0 +1,11 @@
+<section id="playtest">
+  <h1>Play-test {{ game.name }}</h1>
+  <p>Local hot-seat play: pass the screen to the active player each turn.</p>
+  <p>{{ game.min_players }}–{{ game.max_players }} players.</p>
+  <form method="post" action="{% url 'designer:playtest' game.slug %}"
+        hx-post="{% url 'designer:playtest' game.slug %}" hx-target="#playtest" hx-swap="outerHTML">
+    {% csrf_token %}{{ form.as_p }}
+    <button type="submit">Start session</button>
+  </form>
+  <a href="{% url 'designer:editor' game.slug %}">Back to design</a>
+</section>

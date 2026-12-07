@@ -1,81 +1,89 @@
-# Backend handoff: m2-design-model
+# Backend handoff: m3-engine
 
 ## Built
 
-All eleven design-time models from SPEC section 4, initial migration, timestamps,
-admin registrations, and natural attribute/deck-entry/space/link inlines. Database
-constraints enforce required uniqueness, positive deck counts and dimensions,
-positive player minimums, player ranges and positive non-null phase limits.
-Model validation checks JSON containers, schema defaults, same-game deck cards,
-same-board links and the action limit for after_actions phases.
+- Pure dataclass engine, effect registry and all eight minimum effects; deterministic
+  draws, concrete legal actions, phase/turn rotation, card execution/discard and wins.
+- GameSession, Seat, GameEvent and migration 0002; read-only play audit admin.
+- Frozen rules, transactional/versioned submissions, event logging and replay.
+- Semantic effect/win validation at session start.
+- Idempotent `manage.py seed_example`: Market Race, class/cost card attributes,
+  shared decks, Draw/Main/End phases, gold, VP purchases and a 10-VP win.
+- Learning note: docs/learn/backend/m3-engine.md.
 
-## Frontend forms and public API
+## Frontend contract
 
-Import models for reads and explicit-field ModelForms. Assign game/board/deck
-from the server-side URL context before validation; never expose ownership or
-arbitrary parent fields to untrusted form input. For creates, bind the parent on
-the instance passed into ModelForm so its model.clean() can find the schema.
-Use form.save(commit=False), then games.services.save_design(instance).
-For phases use save_design(instance,
-allowed_actions=form.cleaned_data['allowed_actions']); do not call save_m2m().
-Use services.delete_design(instance) for deletes. Both operations are atomic.
-They raise Django ValidationError, not HTTP exceptions. No URLs were added;
-config still mounts designer.urls at / and Django admin at /admin/.
+Existing save_design, delete_design, validate_game and compile_ruleset remain.
+Design snapshot maps and reverse relations remain unchanged from m2. No HTTP
+routes were added; config continues mounting designer.urls.
 
-Editable fields (exclude timestamps and primary keys):
+Import from games.services:
 
-- GameDefinition: name, slug, description, min_players, max_players, setup,
-  win_conditions; owner is assigned server-side.
-- AttributeDefinition: applies_to, key, label, type, choices, default, required.
-- CardTemplate: name, text, attributes, effects.
-- DeckDefinition: key, name, scope, role. DeckEntry: card, count.
-- BoardDefinition: name, layout, width, height. Space: key, label, x, y, attributes.
-  SpaceLink: a, b (restrict both querysets to this board).
-- PieceTemplate: name, attributes, owner_kind, count_per_player.
-- ActionDefinition: key, label, kind, params, effects.
-- PhaseDefinition: order, name, allowed_actions, end_condition, max_actions
-  (restrict actions to the current game).
+- start_session(game, seat_names, seed=None): validates and freezes rules, creates
+  version 0 and seats. Names must be nonblank strings up to 200 characters, within
+  player limits. Optional seed is a signed 64-bit integer.
+- legal_actions_for(session): returns {id, label, action} button rows. ID is
+  canonical JSON; action is {key: str, seat_index: int, params: dict}.
+- submit_action(session_id, action, expected_version): takes the parsed action
+  dictionary and integer version; returns the refreshed session. Illegal/stale
+  submissions do not append an event or increment the version.
+- session_view(session, seat_index=None): template projection described below.
 
-Choice values match the spec. Reverse names on game are attribute_definitions,
-cards, decks, boards, pieces, actions, phases. Deck.entries, Board.spaces,
-Board.links and Phase.allowed_actions are the child relation APIs.
+Exceptions in games.exceptions: InvalidGame, IllegalAction, StaleSession,
+SessionNotFound. Serialize action dictionaries in escaped form fields and parse
+on POST. Catch domain errors in views; services have no HTTP dependencies.
 
-`games.attributes.validate_attributes(game, applies_to, attributes)` returns a
-fresh dictionary with defaults applied and raises ValidationError on unknown
-keys, missing required keys, wrong types or invalid choices. Types are strict:
-bool does not count as int. Choice values are strings; choices must be a nonempty
-string list. None means no default, while false, zero and empty text are defaults.
-CardTemplate/PieceTemplate/Space.clean() use it and normalize attributes.
-`validate_attribute_value(definition, value)` validates one schema value.
+session_view returns:
 
-`services.validate_game(game) -> list[str]` collects model validation errors,
-missing phases/actions, foreign phase actions, missing setup draw decks and
-invalid setup hand_size/counters. It does not write database rows.
-`services.compile_ruleset(game) -> dict` builds a detached JSON snapshot; it can
-compile structurally incomplete drafts but raises ValidationError for invalid
-attributes. Call validate_game before offering play.
+- session_id, name, version, status, turn, active_seat, seat_index;
+- phase: frozen phase object including name;
+- players: {index, name, counters, hand_count, active};
+- hand: selected seat's card objects with string id/name/text/attributes/effects;
+- boards: frozen boards plus cells, each containing space fields, qualified
+  location and pieces (id/template/owner/space); top-level pieces includes unplaced;
+- decks: [{key, count}]; finished and winner (seat index or null);
+- legal_actions: button rows, empty when finished or viewing a nonactive seat;
+- recent_log: newest-first, up to 20 {seq, seat_index, label, created_at} entries.
 
-Snapshot contract: root id/name/slug/description/min_players/max_players/setup/
-win_conditions/owner_id; attributes is an ordered list of definitions; cards and
-pieces are maps keyed by string database IDs. Decks are keyed by deck.key with
-entries [{card: string_card_id, count: integer}]. Boards are keyed by string ID,
-containing spaces keyed by space.key and links [{a: space_key, b: space_key}].
-Actions are keyed by action.key. Phases are an order/PK-sorted list with
-allowed_actions as action keys. Each object includes its numeric id and its
-spec fields (parents and audit timestamps omitted). Mutable JSON is copied.
+Default seat is active seat for hot-seat play. Do not render raw state or event
+payloads as public logs: they include card identities. Reverse relations are
+session.seats ordered by index and session.events ordered by seq.
 
-## Verification
+## Rules authoring details
 
-Using `.venv/Scripts/python.exe`: pytest reports **31 passed**;
-`ruff check .` reports all checks passed; `manage.py check` reports no issues;
-`manage.py makemigrations --check --dry-run` reports no changes detected.
+Action params.cost optionally maps counters to nonnegative costs charged before
+effects. play_card expands the hand; params.filter matches card attributes.
+Card cost attributes are data; payments use explicit action costs. draw kind
+uses params.deck/count (defaults: setup draw deck/1), then runs action effects.
+Use custom for purely effect-driven draws. move_piece expands owned/neutral
+pieces and destinations; params.any bypasses adjacency. Effects use qualified
+space IDs `<board-id>:<space-key>` and string piece-template IDs. Grid adjacency
+is orthogonal, hex is axial, graph links are undirected. Setup creates template
+pieces unplaced; place_piece or any-enabled moves put pieces on a board.
 
-## Known gaps
+Draws increment rng_counter even for empty decks. Empty draws are allowed and
+there is no automatic reshuffle. Per-player decks use `<deck>:<seat>`.
+Deck-empty wins require all instances empty; highest-counter ties choose the
+lowest seat index. Cards without a discard deck go into the played zone.
+End effects advance once after all effects; end_turn overrides end_phase.
 
-Play-time models, engine, session services, sample-game commands and deep effect/
-win-condition interpretation belong to later milestones. No engine files or
-HTTP concerns were added. Direct ORM save/bulk writes bypass clean(); frontend
-must use services. Changing an attribute schema can invalidate existing cards;
-validate_game reports those errors so designers can repair them. Admin phase
-forms validate same-game actions; direct M2M writes are checked by validate_game.
-The complete UI acceptance criterion requires the frontend agent's editor work.
+Market Race Main offers Play, Work (+1 gold), Buy (2 gold for 1 VP), and Pass.
+Work permits progress after cards run out. Pass Main and End to rotate. Buy
+ten VP to finish. The simple example deliberately has no Main action limit.
+
+## Verification and remaining integration
+
+Virtualenv: 106 pytest tests passed; ruff check . clean; manage.py check clean;
+makemigrations --check --dry-run reports no changes. Tests invoke seed_example
+in the test database, play Market Race to a win, and replay every event with
+exact state/event equality. Coverage includes rollback, uniqueness, stale and
+illegal submissions, invalid rules, every effect, adjacency, deterministic JSON
+round-trips and engine import purity.
+
+Frontend request: implement /games/<slug>/playtest/, /sessions/<id>/ and
+/sessions/<id>/act/ with this contract and HTMX stale notices. These routes were
+absent from the supplied frontend handoff. Browser acceptance remains unverified
+and requires frontend integration. No frontend-owned files or development DB
+were edited. Apply migrations and run seed_example before browser use.
+No authentication/seat ownership policy is specified: local hot-seat play.
+Direct ORM writes can bypass the event contract; admin edits are disabled.

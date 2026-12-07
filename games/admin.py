@@ -72,3 +72,17 @@ for model in (models.AttributeDefinition, models.CardTemplate, models.DeckEntry,
               models.Space, models.SpaceLink, models.PieceTemplate, models.ActionDefinition):
     admin.site.register(model)
 
+
+@admin.register(models.GameSession, models.Seat, models.GameEvent)
+class PlayAuditAdmin(admin.ModelAdmin):
+    """Play rows are read-only: admin edits would invalidate deterministic replay."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+

@@ -1,4 +1,5 @@
 """HTTP adapters: scope reads to the URL game and delegate every write to services."""
+import json
 from copy import deepcopy
 
 from django.core.exceptions import ValidationError
@@ -10,6 +11,7 @@ from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from games import models, services
+from games.exceptions import IllegalAction, InvalidGame, SessionNotFound, StaleSession
 
 from . import forms
 
@@ -273,3 +275,77 @@ def toggle_space(request, slug, pk):
 def validate(request, slug):
     game = get_object_or_404(models.GameDefinition, slug=slug)
     return respond(request, "validation", {"game": game, "problems": services.validate_game(game)})
+
+
+@require_http_methods(["GET", "POST"])
+def playtest(request, slug):
+    """Use POST/redirect/GET so refreshing the table never creates another session."""
+    game = get_object_or_404(models.GameDefinition, slug=slug)
+    form = forms.PlaytestForm(request.POST if request.method == "POST" else None, game=game)
+    if request.method == "POST" and form.is_valid():
+        try:
+            session = services.start_session(game, **form.cleaned_data)
+        except InvalidGame as exc:
+            form.add_error(None, str(exc))
+        else:
+            url = reverse("designer:session", args=[session.pk])
+            if request.headers.get("HX-Request"):
+                response = HttpResponse(headers={"HX-Redirect": url})
+                patch_vary_headers(response, ["HX-Request"])
+                return response
+            return redirect(url)
+    return respond(request, "playtest", {"game": game, "form": form})
+
+
+def table_response(request, session, notice=""):
+    """Render the service projection, never raw state containing other hands.
+
+    Escaped hidden inputs carry JSON through ordinary forms and HTMX alike.
+    Every response replaces the whole table, keeping buttons and version together.
+    """
+    table = services.session_view(session)
+    for button in table["legal_actions"]:
+        button["json"] = json.dumps(button["action"])
+    names = {player["index"]: player["name"] for player in table["players"]}
+    table["active_name"] = names.get(table["active_seat"])
+    table["winner_name"] = names.get(table["winner"])
+    for event in table["recent_log"]:
+        event["seat_name"] = names.get(event["seat_index"], "System")
+    for piece in table["pieces"].values():
+        piece["name"] = session.ruleset["pieces"][piece["template"]]["name"]
+        piece["owner_name"] = names.get(piece["owner"], "Neutral")
+    for board in table["boards"]:
+        for cell in board["cells"]:
+            cell["column"], cell["row"] = cell["x"] + 1, cell["y"] + 1
+            for piece in cell["pieces"]:
+                piece["name"] = session.ruleset["pieces"][piece["template"]]["name"]
+                piece["owner_name"] = names.get(piece["owner"], "Neutral")
+    return respond(request, "table", {"table": table, "notice": notice})
+
+
+@require_safe
+def session_table(request, pk):
+    """GET only reads a session; active-seat selection supports local hot-seat play."""
+    return table_response(request, get_object_or_404(models.GameSession, pk=pk))
+
+
+@require_POST
+def session_act(request, pk):
+    """Return HTTP 200 on domain conflicts so HTMX swaps in a fresh table and notice."""
+    session = get_object_or_404(models.GameSession, pk=pk)
+    form = forms.SessionActionForm(request.POST)
+    notice = ""
+    if not form.is_valid():
+        notice = "Invalid action submission. Choose an action from the refreshed table."
+    else:
+        try:
+            session = services.submit_action(pk, **form.cleaned_data)
+        except StaleSession:
+            notice = "This table was out of date. It has been refreshed; choose your action again."
+        except IllegalAction as exc:
+            notice = f"That action is not legal: {exc}"
+        except SessionNotFound as exc:
+            raise Http404(str(exc)) from exc
+    if notice:
+        session = get_object_or_404(models.GameSession, pk=pk)
+    return table_response(request, session, notice)

@@ -48,4 +48,9 @@ summary { cursor: pointer; font-weight: bold; }
 .board-grid { display: grid; gap: .2rem; width: max-content; }
 .cell { width: 3rem; height: 3rem; padding: 0; background: #eef3ef; color: #24332d; border: 1px dashed #86988b; font-size: .8rem; }
 .cell.occupied { background: #216444; color: white; border-style: solid; }
+.play-cards, .play-actions { display: flex; flex-wrap: wrap; gap: 1rem; }
+.play-cards > article { flex: 1 1 15rem; }
+.play-board-scroll { overflow: auto; max-height: 35rem; }
+.play-board { display: grid; gap: .3rem; }
+.play-cell { border: 1px solid #86988b; padding: .6rem; min-height: 5rem; background: #eef3ef; }
 @media (max-width: 35rem) { dl { grid-template-columns: 1fr; } dd { margin-bottom: .5rem; } }

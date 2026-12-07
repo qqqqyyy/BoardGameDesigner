@@ -1,5 +1,6 @@
 <section id="editor">
   <div class="toolbar"><h1>{{ game.name }}</h1>
+    <a class="button" href="{% url 'designer:playtest' game.slug %}">Play-test</a>
     <a class="button" href="{% url 'designer:validate' game.slug %}"
        hx-get="{% url 'designer:validate' game.slug %}" hx-target="#validation" hx-swap="innerHTML">Validate game</a></div>
   <nav class="tabs" aria-label="Design sections">

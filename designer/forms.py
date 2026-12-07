@@ -8,6 +8,41 @@ from games import models
 from games.attributes import validate_attributes
 
 
+class PlaytestForm(forms.Form):
+    """A plain Form validates commands; session creation belongs to the service."""
+
+    seat_names = forms.CharField(widget=forms.Textarea(attrs={"rows": 4}),
+                                 help_text="Enter one seat name per line, in turn order.")
+    seed = forms.IntegerField(required=False, min_value=-(2**63), max_value=2**63 - 1,
+                              help_text="Optional: reuse a seed to reproduce the initial deal.")
+
+    def __init__(self, *args, game, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.game = game
+
+    def clean_seat_names(self):
+        names = [name.strip() for name in self.cleaned_data["seat_names"].splitlines()]
+        if any(not name or len(name) > 200 for name in names):
+            raise ValidationError("Each name must contain 1 to 200 characters.")
+        if not self.game.min_players <= len(names) <= self.game.max_players:
+            raise ValidationError(
+                f"Enter {self.game.min_players} to {self.game.max_players} seat names.")
+        return names
+
+
+class SessionActionForm(forms.Form):
+    """Parse JSON and version before passing an untrusted command to the engine."""
+
+    action = forms.JSONField()
+    expected_version = forms.IntegerField(min_value=0)
+
+    def clean_action(self):
+        action = self.cleaned_data["action"]
+        if not isinstance(action, dict):
+            raise ValidationError("Action must be a JSON object.")
+        return action
+
+
 class DesignForm(forms.ModelForm):
     """Bind related choices to URL context, never to a client-supplied game ID."""
 

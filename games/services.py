@@ -1,10 +1,15 @@
 """HTTP-independent design API; frontend writes enter through this module."""
+import json
+import secrets
 from copy import deepcopy
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import OperationalError, transaction
 
 from . import models
+from .engine import Action, GameState, apply_action, legal_actions, new_game
+from .engine.validation import validate_ruleset
+from .exceptions import InvalidGame, SessionNotFound, StaleSession
 
 DESIGN_MODELS = (
     models.GameDefinition, models.AttributeDefinition, models.CardTemplate,
@@ -91,6 +96,8 @@ def validate_game(game):
         counters = game.setup.get("counters", {})
         if not isinstance(counters, dict) or any(type(v) is not int for v in counters.values()):
             problems.append("Setup counters must be an object of integers.")
+    if not problems:
+        problems.extend(validate_ruleset(compile_ruleset(game)))
     return problems
 
 
@@ -146,3 +153,120 @@ def compile_ruleset(game):
         for p in game.phases.all()
     ]
     return result
+
+
+@transaction.atomic
+def start_session(game, seat_names, seed=None):
+    """Freeze a validated design and create seats together, or roll back both."""
+    problems = validate_game(game)
+    if problems:
+        raise InvalidGame("\n".join(problems))
+    if (not isinstance(seat_names, list) or not game.min_players <= len(seat_names) <= game.max_players
+            or any(not isinstance(n, str) or not n.strip() or len(n.strip()) > 200
+                   for n in seat_names)):
+        raise InvalidGame("Provide a nonempty name per seat within the game's player limits.")
+    seed = secrets.randbits(63) if seed is None else seed
+    if type(seed) is not int or not -(2**63) <= seed < 2**63:
+        raise InvalidGame("Seed must be a signed 64-bit integer.")
+    names = [n.strip() for n in seat_names]
+    ruleset = compile_ruleset(game)
+    state = new_game(ruleset, names, seed)
+    session = models.GameSession.objects.create(definition=game, ruleset=ruleset,
+                                                state=state.to_dict(), seed=seed)
+    models.Seat.objects.bulk_create([models.Seat(session=session, index=i, name=name)
+                                    for i, name in enumerate(names)])
+    return session
+
+
+def legal_actions_for(session):
+    """Return stable serialized button IDs; only the action dict is submitted."""
+    result = []
+    for action in legal_actions(session.ruleset, GameState.from_dict(session.state)):
+        label = session.ruleset["actions"][action.key]["label"]
+        if "card" in action.params:
+            label += ": " + session.ruleset["cards"][action.params["card"]]["name"]
+        if "piece" in action.params:
+            label += f": {action.params['piece']} → {action.params['to']}"
+        data = action.to_dict()
+        result.append({"id": json.dumps(data, sort_keys=True, separators=(",", ":")),
+                       "label": label, "action": data})
+    return result
+
+
+def submit_action(session_id, action, expected_version):
+    """Expose a domain retry error when concurrent SQLite writers contend."""
+    try:
+        return _submit_action(session_id, action, expected_version)
+    except OperationalError as exc:
+        if "locked" in str(exc).lower():
+            raise StaleSession("The table is busy. Reload and try again.") from exc
+        raise
+
+
+@transaction.atomic
+def _submit_action(session_id, action, expected_version):
+    """Lock before reading and reject stale forms before changing any state.
+
+    PostgreSQL locks the row; the conditional UPDATE additionally enforces the
+    version comparison on SQLite, where SELECT FOR UPDATE is a no-op. State,
+    version and append-only event are committed in the same transaction.
+    """
+    try:
+        session = models.GameSession.objects.select_for_update().get(pk=session_id)
+    except models.GameSession.DoesNotExist as exc:
+        raise SessionNotFound("Session not found.") from exc
+    if type(expected_version) is not int or session.version != expected_version:
+        raise StaleSession("This table changed. Review the current state and try again.")
+    command = Action.from_dict(action)
+    state, events = apply_action(session.ruleset, GameState.from_dict(session.state), command)
+    from django.utils import timezone
+
+    changed = models.GameSession.objects.filter(pk=session.pk, version=expected_version).update(
+        state=state.to_dict(), version=expected_version + 1,
+        status="finished" if state.finished else "active", winner_seat=state.winner,
+        updated_at=timezone.now())
+    if not changed:
+        raise StaleSession("This table changed. Review the current state and try again.")
+    models.GameEvent.objects.create(session=session, seq=expected_version + 1,
+                                   seat_index=command.seat_index, action=command.to_dict(),
+                                   events=events)
+    session.refresh_from_db()
+    return session
+
+
+def session_view(session, seat_index=None):
+    """Project frozen rules into template data without exposing opponents' cards.
+
+    Omitted seat means the active seat for local hot-seat play. Logs deliberately
+    omit raw action/effect payloads, which can contain another player's cards.
+    """
+    state = GameState.from_dict(session.state)
+    seat_index = state.active_seat if seat_index is None else seat_index
+    if type(seat_index) is not int or not 0 <= seat_index < len(state.players):
+        raise InvalidGame("Unknown seat.")
+    players = []
+    for i, player in enumerate(state.players):
+        players.append({"index": i, "name": player.name, "counters": player.counters,
+                        "hand_count": len(player.hand), "active": i == state.active_seat})
+    hand = [{**deepcopy(session.ruleset["cards"][card]), "id": card}
+            for card in state.players[seat_index].hand]
+    boards = []
+    for bid, board in session.ruleset.get("boards", {}).items():
+        cells = []
+        for key, space in board["spaces"].items():
+            location = f"{bid}:{key}"
+            cells.append({**deepcopy(space), "location": location,
+                          "pieces": [{"id": pid, **piece} for pid, piece in state.pieces.items()
+                                     if piece["space"] == location]})
+        boards.append({**deepcopy(board), "id": bid, "cells": cells})
+    log = [{"seq": event.seq, "seat_index": event.seat_index,
+            "label": session.ruleset["actions"][event.action["key"]]["label"],
+            "created_at": event.created_at} for event in session.events.order_by("-seq")[:20]]
+    return {"session_id": session.pk, "name": session.ruleset["name"], "version": session.version,
+            "status": session.status, "turn": state.turn, "active_seat": state.active_seat,
+            "seat_index": seat_index, "phase": session.ruleset["phases"][state.phase_index],
+            "players": players, "hand": hand, "boards": boards, "pieces": state.pieces,
+            "decks": [{"key": k, "count": len(v)} for k, v in state.decks.items()],
+            "finished": state.finished, "winner": state.winner,
+            "legal_actions": legal_actions_for(session) if seat_index == state.active_seat else [],
+            "recent_log": log}

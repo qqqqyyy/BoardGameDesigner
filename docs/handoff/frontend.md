@@ -79,3 +79,45 @@ and `ruff check .` after this fix; both passed.
 - No authentication/ownership policy is added (none specified in this milestone).
 - Verification uses Django's test client; no interactive browser smoke test run.
 - No backend changes requested.
+
+## m3-engine update
+
+Built the play-test start form, active-seat session table, board/piece display,
+seat counters, active hand, concrete legal-action forms, safe recent event log,
+deck counts, winner banner, and inline illegal/stale submission recovery.
+The editor now links to Play-test. Existing m2 routes and helpers remain intact.
+All game/session mutations go through games.services.
+
+New public routes (designer namespace):
+- playtest: GET/POST /games/<slug>/playtest/; seat_names is newline-separated,
+  seed is optional. Success redirects to the table (HX-Redirect for HTMX).
+- session: GET /sessions/<pk>/; active-seat hot-seat projection.
+- session_act: POST /sessions/<pk>/act/; action is serialized JSON,
+  expected_version is a nonnegative integer. Returns #table for HX-Request,
+  a full page otherwise. Illegal, malformed and stale actions return HTTP 200
+  with an inline alert and current controls, allowing the default HTMX swap.
+
+New helpers: PlaytestForm(*args, game=game), SessionActionForm, and
+views.table_response(request, session, notice=""). Session writes use only
+start_session and submit_action; reads use session_view. JSON is escaped in
+hidden form fields; no raw state or raw event payloads are rendered.
+Learning note: docs/learn/frontend/m3-engine.md.
+
+Verification using the project virtualenv: 122 tests passed; ruff check . clean;
+manage.py check clean; makemigrations --check --dry-run reports no changes.
+The rendered-controls integration test seeds Market Race and plays through the
+HTTP endpoint to a 10-VP win. Includes full/HX start and table responses, stale
+version rejection without duplicate events, illegal/malformed commands, invalid
+start input/design, board/unplaced pieces, winner, escaping and enforced CSRF.
+
+Known gaps / integration:
+- Interactive browser smoke test remains for the orchestrator. No development
+  database was modified: apply migrations and run manage.py seed_example before
+  browser acceptance. The test suite seeds an isolated test database.
+- Local hot-seat play exposes the active hand to whoever is at the screen; no
+  authentication/seat ownership policy was specified.
+- Hex/graph boards retain coordinate-grid presentation, as in the editor; no
+  connector drawing is added.
+- The earlier m2 note saying play-test UI is absent is superseded by this update.
+  Backend semantic validation now handles start-time engine rules.
+- No backend changes requested.

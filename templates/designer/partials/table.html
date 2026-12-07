@@ -1,0 +1,52 @@
+<section id="table" aria-label="Play table">
+  <h1>{{ table.name }}</h1>
+  {% if notice %}<p class="panel" role="alert">{{ notice }}</p>{% endif %}
+  {% if table.finished %}
+    <div class="panel" role="status"><h2>Game over</h2><p>{% if table.winner_name %}Winner: {{ table.winner_name }}{% else %}No winner.{% endif %}</p></div>
+  {% else %}
+    <p><strong>{{ table.active_name }}'s turn</strong> · Turn {{ table.turn }} · {{ table.phase.name }}</p>
+  {% endif %}
+  <p>Version {{ table.version }} · <a href="{% url 'designer:session' table.session_id %}" hx-get="{% url 'designer:session' table.session_id %}" hx-target="#table" hx-swap="outerHTML">Refresh table</a></p>
+  <h2>Seats &amp; counters</h2>
+  <div class="play-cards">
+  {% for player in table.players %}
+    <article class="panel"><h3>{{ player.name }}{% if player.active %} (active){% endif %}</h3>
+      <p>{{ player.hand_count }} cards in hand</p>
+      <dl>{% for key, value in player.counters.items %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    </article>
+  {% endfor %}
+  </div>
+  {% for board in table.boards %}
+    <h2>{{ board.name }}</h2>
+    <div class="play-board-scroll"><div class="play-board" style="grid-template-columns: repeat({{ board.width }}, minmax(7rem, 1fr));">
+    {% for cell in board.cells %}
+      <div class="play-cell" style="grid-column: {{ cell.column }}; grid-row: {{ cell.row }};">
+        <strong>{{ cell.label|default:cell.key }}</strong>
+        {% for piece in cell.pieces %}<p>{{ piece.name }} · {{ piece.owner_name }} <small>({{ piece.id }})</small></p>{% endfor %}
+      </div>
+    {% endfor %}
+    </div></div>
+  {% endfor %}
+  {% for id, piece in table.pieces.items %}{% if not piece.space %}<p>Unplaced: {{ piece.name }} · {{ piece.owner_name }} ({{ id }})</p>{% endif %}{% endfor %}
+  <h2>{{ table.active_name }}'s hand</h2>
+  <div class="play-cards">
+    {% for card in table.hand %}<article class="panel"><h3>{{ card.name }}</h3><p>{{ card.text }}</p>
+      <dl>{% for key, value in card.attributes.items %}<dt>{{ key }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    </article>{% empty %}<p>No cards in hand.</p>{% endfor %}
+  </div>
+  <h2>Legal actions</h2>
+  <div class="play-actions">
+    {% for button in table.legal_actions %}
+    <form method="post" action="{% url 'designer:session_act' table.session_id %}"
+          hx-post="{% url 'designer:session_act' table.session_id %}" hx-target="#table" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ button.json }}">
+      <input type="hidden" name="expected_version" value="{{ table.version }}">
+      <button type="submit">{{ button.label }}</button>
+    </form>
+    {% empty %}<p>No actions available.</p>{% endfor %}
+  </div>
+  <h2>Decks</h2><ul>{% for deck in table.decks %}<li>{{ deck.key }}: {{ deck.count }} cards</li>{% empty %}<li>No decks.</li>{% endfor %}</ul>
+  <h2>Event log</h2>
+  <ol reversed>{% for event in table.recent_log %}<li value="{{ event.seq }}">{{ event.seat_name }}: {{ event.label }} <small>{{ event.created_at }}</small></li>{% empty %}<li>Session started. No actions yet.</li>{% endfor %}</ol>
+</section>

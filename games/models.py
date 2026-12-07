@@ -233,3 +233,47 @@ class PhaseDefinition(DesignModel):
         if self.end_condition == "after_actions" and not self.max_actions:
             raise ValidationError({"max_actions": "Required when ending after actions."})
 
+
+class GameSession(DesignModel):
+    """Frozen JSON rules isolate a play-test from subsequent editor changes."""
+    definition = models.ForeignKey(GameDefinition, on_delete=models.PROTECT,
+                                   related_name="sessions")
+    ruleset = models.JSONField()
+    state = models.JSONField()
+    version = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=10, default="active", choices=options("active", "finished"))
+    seed = models.BigIntegerField()
+    winner_seat = models.PositiveIntegerField(null=True, blank=True)
+
+
+class Seat(DesignModel):
+    """Stable indices address players inside the JSON engine state."""
+    session = models.ForeignKey(GameSession, on_delete=models.CASCADE, related_name="seats")
+    index = models.PositiveIntegerField()
+    name = models.CharField(max_length=200)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                             null=True, blank=True, related_name="game_seats")
+
+    class Meta:
+        ordering: ClassVar = ["index"]
+        constraints: ClassVar = [models.UniqueConstraint(fields=["session", "index"],
+                                                         name="unique_session_seat")]
+
+
+class GameEvent(models.Model):
+    """Services append one row per accepted command in the state transaction."""
+    session = models.ForeignKey(GameSession, on_delete=models.CASCADE, related_name="events")
+    seq = models.PositiveIntegerField()
+    seat_index = models.PositiveIntegerField(null=True, blank=True)
+    action = models.JSONField()
+    events = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering: ClassVar = ["seq"]
+        constraints: ClassVar = [models.UniqueConstraint(fields=["session", "seq"],
+                                                         name="unique_session_event")]
+
+    def __str__(self):
+        return f"Session {self.session_id}, event {self.seq}"
+
